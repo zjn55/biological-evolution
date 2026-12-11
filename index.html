@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>演化</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div id="app">
+  <div id="stage">
+    <canvas id="world"></canvas>
+    <div id="fast-overlay" class="fast-overlay hidden" aria-live="polite">
+      <div class="fast-clock" aria-hidden="true">
+        <div class="fast-face">
+          <svg class="fast-dial" viewBox="0 0 120 120">
+            <circle cx="60" cy="60" r="52" fill="none" stroke="#55616f" stroke-width="1.5"></circle>
+            <circle cx="60" cy="60" r="47" fill="none" stroke="#333d49" stroke-width="1"></circle>
+            <g id="fast-marks"></g>
+          </svg>
+          <div class="fast-hand fast-hour" id="fast-hour"></div>
+          <div class="fast-hand fast-minute" id="fast-minute"></div>
+          <div class="fast-pin"></div>
+        </div>
+      </div>
+      <div class="fast-time" id="fast-time">06:00</div>
+      <div class="fast-title">快速运行中</div>
+      <div class="fast-sub" id="fast-sub">第 1 天 → 第 100 天</div>
+      <div class="fast-pct" id="fast-pct">0%</div>
+      <button id="fast-abort" class="fast-abort" type="button">中止推进</button>
+    </div>
+    <div id="badge" class="badge">
+      <span id="badge-speed">1×</span>
+      <span id="badge-state"></span>
+      <span id="badge-tool"></span>
+    </div>
+    <div id="climate-hud" class="climate-hud" title="当前季节与天气">
+      <span id="climate-season">🌱 春</span>
+      <span id="climate-weather">☀ 晴朗</span>
+      <span id="climate-temp">28°C</span>
+    </div>
+    <div id="edit-bar" class="tool-row edit-bar hidden">
+      <button id="btn-edit-close" class="edit-close" title="关闭编辑菜单">×</button>
+      <button id="btn-spawn" class="spawn-btn" data-tip="投放物种：植物、动物、尸体，或自定义物种" aria-label="投放物种">
+        <span class="spawn-glyph">🧬</span>
+      </button>
+      <button id="btn-terrain" class="terrain-btn" data-tip="绘制地形：普通地形、山地、水、冰雪、沼泽；再次点击按钮关闭菜单" aria-label="绘制地形">⛰</button>
+      <button id="btn-kill" class="tool-icon danger" data-tool="kill"
+        title="击杀：点击世界中的动物、植物或尸体，将其立即移除" aria-label="击杀">☠</button>
+    </div>
+    <div id="terrain-menu" class="terrain-menu hidden" role="menu" aria-label="地形绘制">
+      <div class="tm-head">
+        <span>绘制地形</span>
+      </div>
+      <div class="tm-list">
+        <button class="tm-item" data-terrain="plain" data-tool="paintPlain" title="普通地形：清除笔刷内的水、冰雪、沼泽和山地，恢复为平时地面">
+          <span class="tm-icon plain">▦</span>
+          <span class="tm-text"><b>普通地形</b><small>清除覆盖 · 恢复平地</small></span>
+        </button>
+        <button class="tm-item" data-terrain="rock" data-tool="paintRock" title="绘制山地：一整片可通行起伏地形；无山地适应的动物会明显减速">
+          <span class="tm-icon rock">⛰</span>
+          <span class="tm-text"><b>山地</b><small>可通行 · 减速 · 旱生选择</small></span>
+        </button>
+        <button class="tm-item" data-terrain="puddle" data-tool="paintPuddle" title="放置水：提升湿度、提供饮水；会覆盖冰雪与沼泽">
+          <span class="tm-icon water">💧</span>
+          <span class="tm-text"><b>水</b><small>提升湿度 · 岸边饮水</small></span>
+        </button>
+        <button class="tm-item" data-terrain="snow" data-tool="paintSnow" title="绘制冰雪：局部降温；会覆盖水与沼泽">
+          <span class="tm-icon snow">❄</span>
+          <span class="tm-text"><b>冰雪</b><small>局部降温 · 寒区生存压力</small></span>
+        </button>
+        <button class="tm-item" data-terrain="swamp" data-tool="paintSwamp" title="绘制沼泽：动物减速、可饮水，植物受根系缺氧压力；会覆盖水与冰雪">
+          <span class="tm-icon swamp">≋</span>
+          <span class="tm-text"><b>沼泽</b><small>减速 · 供水 · 耐涝选择</small></span>
+        </button>
+      </div>
+      <div class="tm-brush">
+        <span>笔刷</span>
+        <input id="terrain-brush" type="range" min="16" max="260" step="2" value="70">
+        <span id="terrain-brush-val" class="tm-val">70 px</span>
+      </div>
+      <div class="tm-note">单击落笔 · 按住拖动连续绘制 · 后画的地形会覆盖冲突地形 · 再次点击 ⛰ 关闭菜单</div>
+    </div>
+    <div id="spawn-menu" class="terrain-menu spawn-menu hidden" role="menu" aria-label="投放物种">
+      <div class="tm-head">
+        <span>投放物种</span>
+      </div>
+      <div id="spawn-menu-list" class="sm-list"></div>
+      <div class="tm-note">单击投放 · Shift + 按住左键连续投放 · 再点一次 🧬 关闭菜单</div>
+    </div>
+  </div>
+
+  <div id="resizer"></div>
+
+  <aside id="sidebar">
+    <div class="toprow">
+      <button id="btn-play" class="icon-btn" title="开始 / 暂停（空格）">▶</button>
+      <input id="speed-box" class="speed-box" value="1×" spellcheck="false" title="点击输入 1~128；Tab 切档">
+      <div class="grow"></div>
+      <button id="btn-history" class="icon-btn" title="历史信息：查看物种诞生与灭绝等世界大事" aria-label="历史信息">🕘</button>
+      <button id="btn-save" class="icon-btn" title="存档：上传当前世界 / 下载世界存档；自定义物种也存这里" aria-label="存档">💾</button>
+      <button id="btn-edit" class="icon-btn" title="编辑：打开投放与击杀工具" aria-label="编辑">✎</button>
+      <button id="btn-settings" class="icon-btn" title="设置">⚙</button>
+    </div>
+
+    <section id="mod-info" class="module mod-info">
+      <div class="info-scroll" id="info-scroll">
+        <div class="info-grid">
+          <div class="info-l1">
+            <span id="info-day" class="mono fast-day-trigger" title="点击设置快速运行目标天数">第 1 天 06:00</span>
+            <input id="fast-day-input" class="fast-day-input hidden" type="number" min="1" step="1" inputmode="numeric" title="输入目标天数，回车确认；必须大于当前天数">
+            <span id="info-phase" class="phase">白天</span>
+            <div class="daybar"><i id="daybar"></i></div>
+            <button id="tog-sun" class="mini-btn on" title="昼夜光照">☀</button>
+            <button id="tog-night" class="mini-btn on" title="夜间压暗">◐</button>
+          </div>
+          <div class="info-l2">
+            <div class="cell wide"><span class="v" id="info-total">0</span>
+              <span class="k">生物</span>
+              <span class="sub" id="info-split">植物 0 / 动物 0</span></div>
+            <div class="cell"><span class="v" id="info-species">0</span>
+              <span class="k">物种</span>
+              <span class="sub" id="info-species-cap">/ 100</span></div>
+            <div class="cell"><span class="v" id="info-corpses">0</span>
+              <span class="k">尸体</span></div>
+          </div>
+          <div class="info-l3">
+            <div class="cell"><span class="v sm" id="info-births">0</span><span class="k">出生</span></div>
+            <div class="cell"><span class="v sm" id="info-deaths">0</span><span class="k">死亡</span></div>
+            <div class="cell"><span class="v sm" id="info-world">2400 × 1600</span><span class="k">世界</span></div>
+          </div>
+
+          <div class="eco-block">
+            <div class="eco-head">
+              <span class="k">生态健康</span>
+              <span id="eco-score" class="eco-score">--</span>
+              <span id="eco-status" class="eco-status">未知</span>
+            </div>
+            <div class="eco-bar"><i id="eco-bar"></i></div>
+            <div id="eco-note" class="eco-note">等待评估</div>
+            <div class="eco-metrics">
+              <span>植物/植食 <b id="eco-plant">0</b></span>
+              <span>猎物/捕食 <b id="eco-prey">0</b></span>
+              <span>物种 <b id="eco-species">0</b></span>
+              <span>5日 <b id="eco-trend">0%</b></span>
+            </div>
+          </div>
+
+          <div class="climate-block">
+            <div class="climate-btns">
+              <button class="climate-btn" data-weather="rain" title="强制 2 天降雨：植物取水更充足，光照与蒸发下降">🌧 降雨</button>
+              <button class="climate-btn" data-weather="cold" title="强制 2 天寒潮：快速降温，考验皮毛与耐寒树冠">❄ 寒潮</button>
+              <button class="climate-btn" data-weather="clear" title="强制 2 天晴朗：结束当前天气扰动">☀ 放晴</button>
+            </div>
+            <div class="climate-cd" id="climate-cd">气候干预：可用</div>
+          </div>
+
+          <div class="energy-block">
+            <div class="energy-row">
+              <span class="k">光合固定累计</span>
+              <span class="v mono" id="info-energy-photo">0</span>
+            </div>
+            <div class="energy-row">
+              <span class="k">代谢·分解消耗</span>
+              <span class="v mono" id="info-energy-consumed">0</span>
+            </div>
+            <div class="energy-note" id="info-energy-consumed-split">代谢 0 · 分解 0</div>
+            <div class="energy-row">
+              <span class="k">现存生物能量</span>
+              <span class="v mono" id="info-energy-standing">0</span>
+            </div>
+            <div class="energy-note" id="info-energy-split">植物 0 · 动物 0（身体+饱腹）</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="mod-split" data-split="info-chart" title="拖动调整：世界信息 / 种群曲线；双击恢复默认"></div>
+
+    <section id="mod-chart" class="module mod-chart">
+      <div class="mod-head">
+        <span class="title">种群曲线</span>
+        <div class="seg" id="chart-mode">
+          <button data-mode="total" class="on">总量</button>
+          <button data-mode="species">分物种</button>
+        </div>
+      </div>
+      <div class="chart-wrap">
+        <canvas id="chart"></canvas>
+        <div class="chart-read" id="chart-read">P=0 H=0 O=0 C=0 尸=0</div>
+      </div>
+      <div class="legend" id="chart-legend"></div>
+      <div class="sp-head"><span>类别</span><span>数量</span><span>占比</span><span></span></div>
+      <div class="sp-list" id="species-list"></div>
+    </section>
+
+    <div class="mod-split" data-split="chart-inspect" title="拖动调整：种群曲线 / 查看面板；双击恢复默认"></div>
+
+    <section id="mod-inspect" class="module mod-inspect">
+      <div class="inspect-head">
+        <span id="inspect-title">未选择</span>
+        <div class="inspect-actions">
+          <button id="inspect-follow" class="follow-btn hidden" type="button" title="跟随所选个体：镜头锁定并让它保持在屏幕中央">跟随</button>
+          <button id="inspect-clear" class="icon-btn tiny" title="清除">×</button>
+        </div>
+      </div>
+      <div class="inspect-body" id="inspect-body">
+        <div class="hint">点击生物或物种查看详情</div>
+      </div>
+    </section>
+  </aside>
+</div>
+
+<div id="modal-root" class="modal-root hidden"></div>
+
+<!-- 核心 -->
+<script src="js/core/namespace.js"></script>
+<script src="js/core/rng.js"></script>
+<script src="js/core/config.js"></script>
+<!-- 基因组 -->
+<script src="js/genome/loci.js"></script>
+<script src="js/genome/genome.js"></script>
+<script src="js/genome/expression.js"></script>
+<!-- 世界 -->
+<script src="js/world/terrain.js"></script>
+<script src="js/world/grid.js"></script>
+<script src="js/world/pools.js"></script>
+<script src="js/world/energy.js"></script>
+<script src="js/world/events.js"></script>
+<script src="js/world/climate.js"></script>
+<script src="js/world/ecology.js"></script>
+<script src="js/world/species.js"></script>
+<script src="js/world/initial.js"></script>
+<script src="js/world/world.js"></script>
+<!-- 模拟 -->
+<script src="js/sim/aging.js"></script>
+<script src="js/sim/feeding.js"></script>
+<script src="js/sim/actuator.js"></script>
+<script src="js/sim/plant.js"></script>
+<script src="js/sim/seed.js"></script>
+<script src="js/sim/communication.js"></script>
+<script src="js/sim/threat.js"></script>
+<script src="js/sim/behavior.js"></script>
+<script src="js/sim/reproduction.js"></script>
+<script src="js/sim/animal.js"></script>
+<script src="js/sim/tick.js"></script>
+<!-- 渲染 -->
+<script src="js/render/camera.js"></script>
+<script src="js/render/layers.js"></script>
+<script src="js/render/renderer.js"></script>
+<!-- 界面 -->
+<script src="js/ui/panel.js"></script>
+<script src="js/ui/timebar.js"></script>
+<script src="js/ui/worldinfo.js"></script>
+<script src="js/ui/fastrun.js"></script>
+<script src="js/ui/chart.js"></script>
+<script src="js/ui/chart-history.js"></script>
+<script src="js/ui/inspector.js"></script>
+<script src="js/ui/history.js"></script>
+<script src="js/ui/tools.js"></script>
+<script src="js/ui/settings.js"></script>
+<script src="js/ui/layout.js"></script>
+<!-- 音频 -->
+<script src="js/audio/ambient.js"></script>
+<!-- 应用 -->
+<script src="js/app/input.js"></script>
+<script src="js/app/follow.js"></script>
+<script src="js/app/save.js"></script>
+<script src="js/app/scheduler.js"></script>
+<script src="js/app/main.js"></script>
+</body>
+</html>
+
